@@ -19,6 +19,13 @@ const CC_GRADIENTR_UNLOCKED = (() => {
   catch { return false; }
 })();
 
+/* Glowing aspect symbols are gated behind 1/3 secret progress on the
+   Connector (its header.js writes the flag, same origin). */
+const CC_GLOW_UNLOCKED = (() => {
+  try { return localStorage.getItem('cc_glow_unlocked') === '1'; }
+  catch { return false; }
+})();
+
 const SCRYER_SETTINGS_REGISTRY = {
   /* Sitewide polarity — sign convention for classes + aspects.
      Display-only: flips the sign of every value shown to the user
@@ -86,6 +93,14 @@ const SCRYER_SETTINGS_REGISTRY = {
     },
     label:       'Outline',
     description: "Lunar-sway stroke on the ring & disc edges.",
+  },
+  glyphAspectStyle: {
+    kind:        'enum',
+    default:     'standard',
+    values:      CC_GLOW_UNLOCKED ? ['standard', 'glow'] : ['standard'],
+    valueLabels: { standard: 'Standard', glow: 'Glowing' },
+    label:       'Aspect symbol',
+    description: 'Plain aspect symbols, or the glowing outlined versions.',
   },
   glyphOutlineThickness: {
     kind:        'enum',

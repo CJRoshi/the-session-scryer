@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Special Session Designer - The Session Scryer</title>
+  <link rel="icon" type="image/png" href="./images/logos/regular.png" />
+
+  <script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
+
+  <!-- Data layer shared with the real page -->
+  <script src="./components/session-constants.js"></script>
+  <script src="./components/session-mc-tables.js"></script>
+  <script src="./components/session-parser.js"></script>
+  <script src="./components/session-stats.js"></script>
+  <script src="./components/session-narration.js"></script>
+  <script src="./components/special-sessions.js"></script>
+  <script src="./components/session-designer-logic.js"></script>
+  <!-- Dive-shape registry (SCRYBALL_CUTOUT_SHAPES) for the dive preview -->
+  <script type="text/babel" src="./components/scrying-ball.js"></script>
+
+  <style>
+    @font-face { font-family: 'Typostuck'; src: url('./fonts/TYPOSTUCK.ttf') format('truetype'); font-display: swap; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: #181818; color: #ddd; font-family: 'Courier New', monospace; font-size: 14px; }
+    :root { --moon-prospit: #ffd66b; --moon-derse: #9a7ad8; }
+    :root { --bar-h: 96px; --form-w: 620px; }
+    .sd-wrap { max-width: 1700px; margin: 0 auto; padding: 0 14px 40px; }
+    .sd-layout { display: grid; grid-template-columns: minmax(0, var(--form-w)) minmax(0, 1fr); gap: 18px; align-items: start; }
+    .sd-preview { position: sticky; top: calc(var(--bar-h) + 8px); max-height: calc(100vh - var(--bar-h) - 16px); overflow: auto; padding-right: 4px; }
+    @media (max-width: 1100px) { .sd-layout { grid-template-columns: minmax(0, 1fr); } .sd-preview { position: static; max-height: none; } }
+
+    .sd-bar { position: sticky; top: 0; z-index: 20; background: #181818; border-bottom: 1px solid #333; padding: 8px 0 7px; margin-bottom: 12px; }
+    .sd-bar .row { margin-bottom: 6px; }
+    .sd-bar .brand { font-family: 'Typostuck', 'Courier New', monospace; color: #6dd1f4; font-size: 1.25rem; margin-right: 6px; white-space: nowrap; }
+    .chip { display: inline-block; padding: 2px 9px; border-radius: 10px; border: 1px solid #555; font-size: 0.75rem; cursor: pointer; background: #222; }
+    .chip.bad { border-color: #a04040; color: #ff9b9b; } .chip.good { border-color: #2e8f52; color: #7bd88f; } .chip.meh { border-color: #8a7a30; color: #e8c15a; }
+    a.jump, button.jump { background: none; border: none; color: #9ad; padding: 2px 6px; cursor: pointer; font-size: 0.78rem; text-decoration: underline; text-decoration-color: #456; }
+    a.jump:hover, button.jump:hover { color: #cef; background: none; }
+
+    .sect { padding: 0; overflow: hidden; }
+    .sect-head { display: flex; align-items: center; gap: 8px; padding: 9px 14px; cursor: pointer; user-select: none; }
+    .sect-head:hover { background: #2c2c2c; }
+    .sect-head h2 { margin: 0; white-space: nowrap; }
+    .sect-sum { font-size: 0.74rem; color: #8a8a8a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sect-body { padding: 4px 14px 12px; border-top: 1px solid #333; }
+    .chev { display: inline-block; width: 12px; font-size: 0.65rem; color: #888; transition: transform .12s; }
+    .chev.open { transform: rotate(90deg); }
+    .slot-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px; cursor: pointer; user-select: none; }
+    .slot-head:hover { background: #262626; }
+    .slot-head .pv { font-size: 0.72rem; color: #8a8a8a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #444; flex: none; }
+    .dot.on { background: #7bd88f; }
+    .flash-hl { animation: flashhl 1.2s ease-out; }
+    @keyframes flashhl { 0% { box-shadow: 0 0 0 2px #6dd1f4; } 100% { box-shadow: 0 0 0 2px transparent; } }
+    .mock-title { cursor: pointer; user-select: none; }
+    .mock-title:hover { color: #bbb; }
+    .mock.closed > .mock-frame { display: none !important; }
+    .pickable { cursor: pointer; }
+    .pickable:hover { outline: 1px dashed #6dd1f4; outline-offset: 2px; }
+
+    h1 { font-family: 'Typostuck', 'Courier New', monospace; font-weight: normal; font-size: 2rem; margin: 0 0 4px; color: #6dd1f4; }
+    h2 { font-size: 0.95rem; margin: 0 0 10px; color: #6dd1f4; letter-spacing: 1px; text-transform: uppercase; }
+    h3 { font-size: 0.8rem; margin: 12px 0 6px; color: #9aa; text-transform: uppercase; letter-spacing: 1px; }
+    .card { background: #262626; border: 1px solid #3c3c3c; border-radius: 6px; padding: 12px 14px; margin-bottom: 12px; }
+    label.f { display: block; margin-bottom: 8px; }
+    label.f > span { display: block; font-size: 0.72rem; color: #9a9a9a; margin-bottom: 2px; }
+    input[type=text], input[type=number], select, textarea {
+      width: 100%; background: #111; color: #eee; border: 1px solid #444; border-radius: 3px;
+      padding: 5px 7px; font-family: inherit; font-size: 0.85rem; color-scheme: dark;
+    }
+    select option { background: #111; color: #eee; }
+    textarea { resize: vertical; min-height: 54px; }
+    input[type=color] { width: 36px; height: 28px; padding: 0; border: 1px solid #444; background: #111; border-radius: 3px; flex: none; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .grow { flex: 1 1 140px; min-width: 0; }
+    .note { font-size: 0.72rem; color: #8a8a8a; }
+    .err  { color: #ff7b7b; } .warn { color: #e8c15a; } .ok { color: #7bd88f; }
+    button { background: #333; color: #eee; border: 1px solid #555; border-radius: 4px; padding: 4px 10px; cursor: pointer; font-family: inherit; font-size: 0.8rem; }
+    button:hover { background: #3d3d3d; }
+    button.primary { background: #1f6b3a; border-color: #2e8f52; }
+    button.primary:hover { background: #24804a; }
+    button.danger { color: #ff9b9b; }
+    button:disabled { opacity: 0.45; cursor: default; }
+    .member { border: 1px solid #3c3c3c; border-radius: 4px; padding: 8px; margin-bottom: 8px; background: #1e1e1e; }
+    .slot { border: 1px solid #3c3c3c; border-radius: 4px; margin-bottom: 8px; background: #1e1e1e; }
+    .slot-body { padding: 4px 10px 10px; }
+    pre.out { background: #111; border: 1px solid #444; padding: 8px; max-height: 340px; overflow: auto; font-size: 0.75rem; white-space: pre; }
+    .defbox { background: #f8f8f8; color: #5a5040; border: 1px dashed rgba(60,50,40,.5); border-radius: 3px; padding: 6px 9px; font-size: 0.78rem; line-height: 1.45; white-space: pre-wrap; margin-bottom: 8px; }
+    .defbox b { display: block; font-size: 0.62rem; letter-spacing: 1.5px; text-transform: uppercase; color: #8a7a60; margin-bottom: 2px; }
+    .tag { display: inline-block; font-size: 0.65rem; padding: 0 5px; border: 1px solid #555; border-radius: 3px; color: #999; margin-left: 6px; }
+
+    /* ---- Preview mock-ups (parchment look borrowed from the real page) ---- */
+    .mock { margin-bottom: 14px; }
+    .mock-title { font-size: 0.7rem; color: #8a8a8a; letter-spacing: 2px; text-transform: uppercase; margin: 0 0 6px; }
+    .mock-frame { background: #111; border: 1px solid #333; border-radius: 6px; padding: 12px; }
+    .orb-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+    .orb-cell { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .orb {
+      width: 120px; height: 120px; border-radius: 50%; background: #f8f8f8; border: 1px solid rgba(60,50,40,.45);
+      display: grid; place-items: center; text-align: center; padding: 8px;
+      box-shadow: inset 0 -6px 18px rgba(120,100,70,.18), inset 0 4px 12px rgba(255,255,240,.4), 0 8px 22px rgba(0,0,0,.6);
+    }
+    .orb .l { font-size: 9px; letter-spacing: 2px; color: #5a5040; text-transform: uppercase; margin-bottom: 4px; }
+    .orb .v { font-size: 13px; color: #1a1a1a; font-weight: bold; line-height: 1.2; }
+    .orb .v.dim { color: #6a5a48; font-weight: normal; }
+    .pcard { background: #f8f8f8; border: 1px solid rgba(60,50,40,.45); color: #1a1a1a; padding: 12px 14px; font-size: 13px; line-height: 1.45; position: relative; width: 100%; }
+    .pcard .cl { font-size: 10px; letter-spacing: 2px; color: #5a5040; text-transform: uppercase; margin-bottom: 6px; }
+    .pcard .dimtxt { color: #6a5a48; }
+    .pcard .ln { white-space: pre-wrap; margin: 0 0 6px; }
+    .pcard .ln.sp { font-weight: bold; }
+    .lunar-row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .lunar-card { flex: 1 1 220px; padding: 12px 14px; background: #f8f8f8; border: 1px solid rgba(60,50,40,.45); border-radius: 5px; font-size: 13px; color: #1a1a1a; line-height: 1.5; }
+    .lunar-card.prospit { border-left: 3px solid var(--moon-prospit); }
+    .lunar-card.derse { border-right: 3px solid var(--moon-derse); }
+    .lunar-card .head { padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid rgba(60,50,40,.18); font-weight: bold; }
+    .lunar-card.prospit .head { color: #a07810; } .lunar-card.derse .head { color: #4a2a72; }
+    .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+    .tile { background: #1c1c1c; border: 1px solid #3a3a3a; border-radius: 6px; padding: 8px; text-align: center; font-size: 12px; }
+    .tile .sym { width: 54px; height: 54px; margin: 0 auto 6px; border-radius: 50%; background: #2a2a2a; display: grid; place-items: center; overflow: hidden; border: 2px solid #555; }
+    .tile .sym img { max-width: 100%; max-height: 100%; }
+  </style>
+</head>
+
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useMemo, useRef } = React;
+const L = SessionDesignerLogic;
+const NARRATOR = '';
+
+/* ───────────────── small form helpers ───────────────── */
+const Field = ({ label, children, note }) => (
+  <label className="f"><span>{label}</span>{children}{note && <div className="note">{note}</div>}</label>
+);
+const Txt = ({ value, onChange, ...rest }) => (
+  <input type="text" value={value} onChange={e => onChange(e.target.value)} {...rest} />
+);
+const Area = ({ value, onChange, rows = 3, ...rest }) => (
+  <textarea rows={rows} value={value} onChange={e => onChange(e.target.value)} {...rest} />
+);
+const ColorField = ({ value, onChange, placeholder }) => (
+  <div className="row">
+    <input type="color" value={L.HEX_RE.test(value) && value.length === 7 ? value : '#888888'} onChange={e => onChange(e.target.value.toUpperCase())} />
+    <input type="text" className="grow" value={value} placeholder={placeholder || '#RRGGBB'} onChange={e => onChange(e.target.value)} />
+    {value && <button onClick={() => onChange('')} title="Clear">×</button>}
+  </div>
+);
+const set = (obj, path, value) => {          // immutable deep set
+  const keys = path.split('.');
+  const clone = Array.isArray(obj) ? [...obj] : { ...obj };
+  let cur = clone;
+  keys.forEach((k, i) => {
+    if (i === keys.length - 1) cur[k] = value;
+    else { cur[k] = Array.isArray(cur[k]) ? [...cur[k]] : { ...cur[k] }; cur = cur[k]; }
+  });
+  return clone;
+};
+
+/* ───────────────── speaker colors / names ───────────────── */
+function useSpeakers(draft, charLookup) {
+  return useMemo(() => {
+    const map = {};
+    draft.members.forEach(m => {
+      if (!m.characterKey.trim()) return;
+      const r = L.memberRecord(m, charLookup);
+      map[m.characterKey] = { color: r.color || '#555555', name: m.name || m.characterKey };
+    });
+    return map;
+  }, [draft.members, charLookup]);
+}
+
+/* ───────────────── collapsible pieces ───────────────── */
+const Chev = ({ open }) => <span className={'chev' + (open ? ' open' : '')}>▶</span>;
+const onKeyToggle = (fn) => (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } };
+
+const Section = ({ id, title, summary, open, onToggle, right, children }) => (
+  <div className="card sect" id={'sec-' + id}>
+    <div className="sect-head" role="button" tabIndex={0} aria-expanded={open}
+         onClick={() => onToggle(id)} onKeyDown={onKeyToggle(() => onToggle(id))}>
+      <Chev open={open} /><h2>{title}</h2><span className="sect-sum">{summary}</span>
+      <span style={{ flex: 1 }} />
+      {right && <span onClick={e => e.stopPropagation()}>{right}</span>}
+    </div>
+    {open && <div className="sect-body">{children}</div>}
+  </div>
+);
+
+const MockTitle = ({ id, ui, children }) => (
+  <div className="mock-title" role="button" tabIndex={0} onClick={() => ui.toggle(id)} onKeyDown={onKeyToggle(() => ui.toggle(id))}>
+    <Chev open={ui.isOpen(id)} /> {children}
+  </div>
+);
+const mockCls = (ui, id) => 'mock' + (ui.isOpen(id) ? '' : ' closed');
+
+/* ───────────────── Quip editors ───────────────── */
+const SpeakerSelect = ({ value, onChange, members }) => (
+  <select value={value} onChange={e => onChange(e.target.value)}>
+    <option value={NARRATOR}>Narrator</option>
+    {members.filter(m => m.characterKey.trim()).map(m => (
+      <option key={m.characterKey} value={m.characterKey}>{m.name || m.characterKey}</option>
+    ))}
+    {value && !members.some(m => m.characterKey === value) && <option value={value}>{value} (not a member!)</option>}
+  </select>
+);
+
+const DefaultBox = ({ label = 'Default narrator text for this session', text, missing }) => (
+  <div className="defbox"><b>{label}</b>{text || <i>{missing || 'Add members to see it.'}</i>}</div>
+);
+
+const slotPreview = (slot) =>
+  slot.mode === 'single' ? slot.quip : slot.mode === 'lines' ? slot.lines.map(l => l.text).filter(Boolean).join(' / ') : '';
+
+const SlotEditor = ({ k, slot, onChange, members, def, open, onToggle }) => {
+  const isOrb = L.ORB_SLOTS.includes(k);
+  const upd = (patch) => onChange({ ...slot, ...patch });
+  const setLine = (i, patch) => upd({ lines: slot.lines.map((l, j) => j === i ? { ...l, ...patch } : l) });
+  return (
+    <div className="slot" id={'slot-' + k}>
+      <div className="slot-head" role="button" tabIndex={0} aria-expanded={open} onClick={() => onToggle(k)} onKeyDown={onKeyToggle(() => onToggle(k))}>
+        <Chev open={open} /><span className={'dot' + (slot.mode !== 'none' ? ' on' : '')} />
+        <b>{L.SLOT_LABELS[k]}</b><span className="tag">{isOrb ? 'orb' : 'card'}</span>
+        <span className="pv">{slot.mode === 'none' ? 'default narrator' : slotPreview(slot) || '(empty)'}</span>
+      </div>
+      {open && <div className="slot-body">
+        <div className="row" style={{ marginBottom: 8 }}>
+          {[['none', 'Default narrator'], ['single', 'One speaker'], ['lines', 'Several lines']].map(([m, label]) => (
+            <label key={m} style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+              <input type="radio" checked={slot.mode === m} onChange={() => upd({ mode: m })} /> {label}
+            </label>
+          ))}
+        </div>
+        <DefaultBox text={def && def.text} missing={def === undefined ? undefined : 'The page shows nothing special for this slot with this lineup.'} />
+        {slot.mode !== 'none' && isOrb && (
+          <Field label={`Orb text (shown on the orb itself; default is "${(def && def.orb) || '…'}")`}><Txt value={slot.orb} onChange={v => upd({ orb: v })} placeholder={(def && def.orb) || 'e.g. weakly active.'} /></Field>
+        )}
+        {slot.mode === 'single' && (
+          <>
+            <Field label="Speaker"><SpeakerSelect value={slot.speaker} members={members} onChange={v => upd({ speaker: v })} /></Field>
+            <Field label="Text"><Area value={slot.quip} onChange={v => upd({ quip: v })} /></Field>
+          </>
+        )}
+        {slot.mode === 'lines' && (
+          <>
+            {slot.lines.map((l, i) => (
+              <div key={i} className="row" style={{ marginBottom: 6, alignItems: 'flex-start' }}>
+                <div style={{ width: 170 }}><SpeakerSelect value={l.speaker} members={members} onChange={v => setLine(i, { speaker: v })} /></div>
+                <div className="grow"><Area rows={2} value={l.text} onChange={v => setLine(i, { text: v })} /></div>
+                <button className="danger" onClick={() => upd({ lines: slot.lines.filter((_, j) => j !== i) })}>×</button>
+              </div>
+            ))}
+            <button onClick={() => upd({ lines: [...slot.lines, L.blankLine()] })}>+ line</button>
+          </>
+        )}
+      </div>}
+    </div>
+  );
+};
+
+const LunarEditor = ({ k, slot, onChange, members, defs, open, onToggle }) => {
+  const setLn = (ln, patch) => onChange({ ...slot, [ln]: { ...slot[ln], ...patch } });
+  return (
+    <div className="slot" id={'slot-' + k}>
+      <div className="slot-head" role="button" tabIndex={0} aria-expanded={open} onClick={() => onToggle(k)} onKeyDown={onKeyToggle(() => onToggle(k))}>
+        <Chev open={open} /><span className={'dot' + (slot.enabled ? ' on' : '')} />
+        <b>{L.SLOT_LABELS[k]}</b><span className="tag">lunar card</span>
+        <span className="pv">{slot.enabled ? (L.LUNAR_LINES.map(ln => slot[ln].text).filter(Boolean).join(' / ') || '(empty)') : 'default narrator'}</span>
+      </div>
+      {open && <div className="slot-body">
+        <label style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 8 }}>
+          <input type="checkbox" checked={slot.enabled} onChange={e => onChange({ ...slot, enabled: e.target.checked })} />
+          Override this moon's card
+        </label>
+        {!defs && <div className="note" style={{ marginBottom: 6 }}>The page only shows lunar cards when at least one member is purely on Prospit and one purely on Derse.</div>}
+        {slot.enabled && L.LUNAR_LINES.map(ln => (
+          <div key={ln} style={{ marginBottom: 8 }}>
+          {defs && defs[ln] && <DefaultBox label={`Default ${L.LUNAR_LINE_LABELS[ln].toLowerCase()} line`} text={defs[ln]} />}
+          <div className="row" style={{ alignItems: 'flex-start' }}>
+            <div style={{ width: 170 }}>
+              <div className="note">{L.LUNAR_LINE_LABELS[ln]}</div>
+              <SpeakerSelect value={slot[ln].speaker} members={members} onChange={v => setLn(ln, { speaker: v })} />
+            </div>
+            <div className="grow"><Area rows={2} value={slot[ln].text} onChange={v => setLn(ln, { text: v })} placeholder="(blank = default narrator line)" /></div>
+          </div>
+          </div>
+        ))}
+      </div>}
+    </div>
+  );
+};
+
+/* ───────────────── Member rows ───────────────── */
+const MemberRow = ({ m, i, onChange, onRemove, charLookup, open, onToggle }) => {
+  const rec = L.memberRecord(m, charLookup);
+  const upd = (patch) => onChange({ ...m, ...patch });
+  return (
+    <div className="member" id={'member-' + i}>
+      <div className="row" style={{ cursor: 'pointer', flexWrap: 'nowrap' }} role="button" tabIndex={0} aria-expanded={open}
+           onClick={onToggle} onKeyDown={onKeyToggle(onToggle)}>
+        <Chev open={open} />
+        <span className="dot" style={{ background: rec.color || '#555' }} />
+        <b className="grow" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: rec.color || undefined }}>
+          {m.name || m.characterKey || '(no key)'}
+        </b>
+        <span className="note" style={{ whiteSpace: 'nowrap' }}>{rec.classpect ? `${rec.classpect[0]} of ${rec.classpect[1]}` : '—'}</span>
+        <span className="tag" style={{ color: rec.moon === 'Prospit' ? '#ffd66b' : rec.moon === 'Derse' ? '#9a7ad8' : '#999' }}>{rec.moon || '?'}</span>
+        {m.custom && <span className="tag">custom</span>}
+        <button className="danger" onClick={e => { e.stopPropagation(); onRemove(); }}>×</button>
+      </div>
+      {open && <div style={{ marginTop: 8 }}>
+      <div className="row">
+        {m.custom && (
+          <>
+            <div className="grow"><Field label="Character key / name"><Txt value={m.characterKey} onChange={v => upd({ characterKey: v })} /></Field></div>
+            <div style={{ width: 120 }}><Field label="Class">
+              <select value={m.classpect[0]} onChange={e => upd({ classpect: [e.target.value, m.classpect[1]] })}>
+                <option value="">—</option>{Object.keys(classesNumeric).map(c => <option key={c}>{c}</option>)}
+              </select></Field></div>
+            <div style={{ width: 120 }}><Field label="Aspect">
+              <select value={m.classpect[1]} onChange={e => upd({ classpect: [m.classpect[0], e.target.value] })}>
+                <option value="">—</option>{Object.keys(aspectsNumeric).map(a => <option key={a}>{a}</option>)}
+              </select></Field></div>
+          </>
+        )}
+        <div style={{ width: 130 }}><Field label="Moon">
+          <select value={m.moon} onChange={e => upd({ moon: e.target.value })}>
+            <option value="">{m.custom ? '—' : `default (${(charLookup[m.characterKey] || {}).lunarsway || '?'})`}</option>
+            {L.MOONS.map(x => <option key={x}>{x}</option>)}
+          </select></Field></div>
+      </div>
+      <div className="row">
+        <div className="grow"><Field label="Display name override"><Txt value={m.name} onChange={v => upd({ name: v })} placeholder={m.characterKey} /></Field></div>
+        <div style={{ width: 190 }}><Field label="Color override"><ColorField value={m.color} onChange={v => upd({ color: v })} placeholder={rec.color || ''} /></Field></div>
+      </div>
+      <Field label="Symbol image path"><Txt value={m.symbol} onChange={v => upd({ symbol: v })} placeholder="./images/special/symbols/..." /></Field>
+      </div>}
+    </div>
+  );
+};
+
+/* ───────────────── Mock-ups ───────────────── */
+const speakerStyle = (speakers, sp) => sp ? { color: (speakers[sp] || {}).color || '#555', fontWeight: 'bold' } : {};
+
+const MockHeader = ({ draft, ui, onPick }) => {
+  const t = draft.theme;
+  const bg = t.bg && /^(#|rgb|hsl|url\()/i.test(t.bg) ? t.bg : '#1a1a1a';
+  return (
+    <div className={mockCls(ui, 'm-header')}><MockTitle id="m-header" ui={ui}>Header</MockTitle>
+      <div className="mock-frame pickable" title="Click to edit identity" onClick={() => onPick('identity')} style={{ background: bg, backgroundSize: 'cover', border: `1px solid ${t.border || '#333'}`, textAlign: 'center' }}>
+        {draft.assets.bannerArt && <img src={draft.assets.bannerArt} alt="" style={{ maxWidth: '100%', maxHeight: 120, display: 'block', margin: '0 auto 8px' }} />}
+        <div style={{ fontFamily: t.fontTitle || "'Typostuck','Courier New',monospace", fontSize: '1.6rem', color: t.accent || '#6dd1f4' }}>
+          {draft.displayName || '(display name)'}
+        </div>
+        {draft.description && <div style={{ color: '#aaa', marginTop: 4 }}>{draft.description}</div>}
+        {draft.flavor && <div style={{ color: '#ccc', marginTop: 8, whiteSpace: 'pre-wrap', fontSize: 13 }}>{draft.flavor}</div>}
+        <div className="note" style={{ marginTop: 8 }}>Theme, banner and grid background aren't used by the results page yet.</div>
+      </div>
+    </div>
+  );
+};
+
+const MockMembers = ({ draft, charLookup, code, ui, onPick }) => (
+  <div className={mockCls(ui, 'm-members')}><MockTitle id="m-members" ui={ui}>Members, {draft.members.length} · code {code || '—'}</MockTitle>
+    <div className="mock-frame" style={draft.assets.gridBackground ? { backgroundImage: `url(${draft.assets.gridBackground})`, backgroundSize: 'cover' } : {}}>
+      <div className="tiles">
+        {draft.members.map((m, i) => {
+          const r = L.memberRecord(m, charLookup);
+          return (
+            <div className="tile pickable" key={i} title="Click to edit this member" onClick={() => onPick('member:' + i)}>
+              <div className="sym" style={{ borderColor: r.color || '#555' }}>{m.symbol ? <img src={m.symbol} alt="" /> : <span className="note">no symbol</span>}</div>
+              <div style={{ color: r.color || '#ddd', fontWeight: 'bold' }}>{r.name || '(unnamed)'}</div>
+              <div className="note">{r.classpect ? `${r.classpect[0]} of ${r.classpect[1]}` : '?'}</div>
+              <div style={{ fontSize: 11, color: r.moon === 'Prospit' ? '#ffd66b' : r.moon === 'Derse' ? '#9a7ad8' : '#999' }}>{r.moon || '?'}</div>
+            </div>
+          );
+        })}
+        {!draft.members.length && <div className="note">No members yet.</div>}
+      </div>
+    </div>
+  </div>
+);
+
+const QuipBody = ({ slot, speakers }) => {
+  if (slot.mode === 'single') return <div className="ln sp" style={speakerStyle(speakers, slot.speaker)}>{slot.quip || <span className="dimtxt">(empty)</span>}</div>;
+  if (slot.mode === 'lines') return slot.lines.map((l, i) => (
+    <div key={i} className={'ln' + (l.speaker ? ' sp' : '')} style={speakerStyle(speakers, l.speaker)}>{l.text || <span className="dimtxt">(empty)</span>}</div>
+  ));
+  return null;
+};
+
+const MockOrbs = ({ draft, speakers, narr, ui, onPick }) => (
+  <div className={mockCls(ui, 'm-orbs')}><MockTitle id="m-orbs" ui={ui}>Orbs (resting text, then the card shown on hover)</MockTitle>
+    <div className="mock-frame"><div className="orb-row">
+      {L.ORB_SLOTS.map(k => {
+        const s = draft.quips[k];
+        const has = s.mode !== 'none';
+        const orbText = has && s.orb.trim() ? s.orb : null;
+        const sp = s.mode === 'single' ? s.speaker : s.mode === 'lines' ? (s.lines.find(l => l.speaker) || {}).speaker : '';
+        return (
+          <div className="orb-cell pickable" key={k} title="Click to edit this slot" onClick={() => onPick(k)}>
+            <div className="orb"><div>
+              <div className="l">{L.SLOT_LABELS[k]}</div>
+              <div className={'v' + (orbText ? '' : ' dim')} style={orbText ? { color: (speakers[sp] || {}).color || '#1a1a1a' } : {}}>
+                {orbText || (narr && narr.orbs[k] ? narr.orbs[k].orb : 'default value')}
+              </div>
+            </div></div>
+            <div className="pcard">
+              {has ? <QuipBody slot={s} speakers={speakers} /> : <span className="dimtxt">{narr && narr.orbs[k] ? narr.orbs[k].text : 'Default narrator text.'}</span>}
+            </div>
+          </div>
+        );
+      })}
+    </div></div>
+  </div>
+);
+
+const DEFAULT_CARD_TEXT = {
+  oddest: "This session's single most-opposed member is the [Class of Aspect].",
+  closestKnit: 'The closest-knit group is …',
+  leader: 'The likeliest leader is the [Class of Aspect].',
+};
+const MockCards = ({ draft, speakers, narr, ui, onPick }) => (
+  <div className={mockCls(ui, 'm-cards')}><MockTitle id="m-cards" ui={ui}>Cards</MockTitle>
+    <div className="mock-frame" style={{ display: 'grid', gap: 12 }}>
+      {L.CARD_SLOTS.map(k => (
+        <div className="pcard pickable" key={k} title="Click to edit this slot" onClick={() => onPick(k)}>
+          <div className="cl">{L.SLOT_LABELS[k]}</div>
+          {draft.quips[k].mode !== 'none'
+            ? <QuipBody slot={draft.quips[k]} speakers={speakers} />
+            : <span className="dimtxt" style={{ whiteSpace: 'pre-wrap' }}>{narr && narr.cards[k] ? narr.cards[k].text : DEFAULT_CARD_TEXT[k]}</span>}
+        </div>
+      ))}
+    </div>
+  </div>
+);
+
+const MockLunar = ({ draft, speakers, narr, ui, onPick }) => (
+  <div className={mockCls(ui, 'm-lunar')}><MockTitle id="m-lunar" ui={ui}>Lunar cards{narr && !narr.lunar ? ' (not shown for this lineup)' : ''}</MockTitle>
+    <div className="mock-frame"><div className="lunar-row">
+      {[['lunarProspit', 'prospit', 'Prospit'], ['lunarDerse', 'derse', 'Derse']].map(([k, cls, nm]) => {
+        const s = draft.quips[k];
+        const defs = narr && narr.lunar ? narr.lunar[cls] : null;
+        const dflt = (ln) => defs && defs[ln] ? defs[ln] : `(default ${L.LUNAR_LINE_LABELS[ln].toLowerCase()} line)`;
+        return (
+          <div className={'lunar-card pickable ' + cls} key={k} title="Click to edit this card" onClick={() => onPick(k)}>
+            <div className="head">{nm}</div>
+            {s.enabled ? L.LUNAR_LINES.map(ln => (
+              <div key={ln} style={{ margin: '5px 0', ...(s[ln].text.trim() && s[ln].speaker ? speakerStyle(speakers, s[ln].speaker) : {}) }}>
+                {s[ln].text.trim() ? s[ln].text : <span className="dimtxt">{dflt(ln)}</span>}
+              </div>
+            )) : L.LUNAR_LINES.map(ln => <div key={ln} className="dimtxt" style={{ margin: '5px 0' }}>{dflt(ln)}</div>)}
+          </div>
+        );
+      })}
+    </div></div>
+  </div>
+);
+
+const MockDive = ({ draft, ui, onPick }) => {
+  const { enabled, shape, flashColor } = draft.dive;
+  const parts = useMemo(() => {
+    try {
+      const build = SCRYBALL_CUTOUT_SHAPES[shape] || SCRYBALL_CUTOUT_SHAPES['default-ring'];
+      return build(draft.members.length || 4);
+    } catch { return []; }
+  }, [shape, draft.members.length]);
+  return (
+    <div className={mockCls(ui, 'm-dive')}><MockTitle id="m-dive" ui={ui}>Scry dive {enabled ? '' : '(default: not set)'}</MockTitle>
+      <div className="mock-frame pickable" title="Click to edit the dive" onClick={() => onPick('dive')} style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+        <svg viewBox="0 0 320 320" width="150" height="150" style={{ flex: 'none', opacity: enabled ? 1 : 0.4 }}>
+          <circle cx="160" cy="160" r="156" fill="#0a0a0a" stroke="#333" />
+          {parts.map((p, i) => <path key={i} d={p.d} fill={enabled ? flashColor : '#444'} fillOpacity="0.85" stroke={enabled ? flashColor : '#666'} />)}
+        </svg>
+        <div className="note">Cut-out shapes only; the real dive also animates, and autofit isn't applied.</div>
+      </div>
+    </div>
+  );
+};
+
+/* ───────────────── Page ───────────────── */
+const SECTION_IDS = ['identity', 'members', 'quips', 'theme', 'dive', 'output'];
+const MOCK_IDS = ['m-header', 'm-members', 'm-orbs', 'm-cards', 'm-lunar', 'm-dive'];
+const loadUi = () => { try { return JSON.parse(localStorage.getItem('sd.ui') || '{}') || {}; } catch { return {}; } };
+
+const App = () => {
+  const [charLookup, setCharLookup] = useState({});
+  const [draft, setDraftRaw] = useState(L.blankDraft());
+  const [loadId, setLoadId] = useState('');
+  const [addName, setAddName] = useState('');
+  const [msg, setMsg] = useState('');
+  const [dirty, setDirty] = useState(false);
+  const fileRef = useRef(null);
+  const barRef = useRef(null);
+  const skipDirty = useRef(true);
+
+  // UI state (what's collapsed, panel width). Remembered between visits; the draft itself isn't.
+  const saved = useMemo(loadUi, []);
+  const [openMap, setOpenMap]   = useState(saved.open  || {});
+  const [slotMap, setSlotMap]   = useState({});
+  const [memberMap, setMemberMap] = useState({});
+  const [formW, setFormW]       = useState(saved.formW || 620);
+  const isOpen = (id) => openMap[id] !== false;                       // default open
+  const toggle = (id) => setOpenMap(m => ({ ...m, [id]: !(m[id] !== false) }));
+  const setAll = (ids, v) => setOpenMap(m => ({ ...m, ...Object.fromEntries(ids.map(i => [i, v])) }));
+  useEffect(() => { try { localStorage.setItem('sd.ui', JSON.stringify({ open: openMap, formW })); } catch {} }, [openMap, formW]);
+  useEffect(() => { document.documentElement.style.setProperty('--form-w', formW + 'px'); }, [formW]);
+  useEffect(() => {
+    const el = barRef.current; if (!el) return;
+    const set = () => document.documentElement.style.setProperty('--bar-h', el.offsetHeight + 'px');
+    set(); const ro = new ResizeObserver(set); ro.observe(el); return () => ro.disconnect();
+  }, []);
+  const ui = { isOpen, toggle };
+
+  // Mark dirty on edits (but not on programmatic loads).
+  const setDraft = (v) => setDraftRaw(v);
+  const replaceDraft = (d) => { skipDirty.current = true; setDraftRaw(d); setDirty(false); setMemberMap({}); setSlotMap({}); };
+  useEffect(() => { if (skipDirty.current) { skipDirty.current = false; return; } setDirty(true); }, [draft]);
+  useEffect(() => {
+    const h = (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } };
+    window.addEventListener('beforeunload', h); return () => window.removeEventListener('beforeunload', h);
+  }, [dirty]);
+
+  useEffect(() => {
+    fetch('./components/characters.json').then(r => r.json())
+      .then(j => setCharLookup({ ...(j.canon || {}), ...(j.nonCanon || {}) }))
+      .catch(err => setMsg('characters.json failed to load: ' + err.message));
+  }, []);
+
+  const speakers = useSpeakers(draft, charLookup);
+  const narr = useMemo(() => {
+    try { return narrateSession(L.memberPlayers(draft, charLookup)); } catch (e) { console.warn('narration failed', e); return null; }
+  }, [draft.members, charLookup]);
+  const result = useMemo(() => L.validate(draft, { charLookup, existing: SPECIAL_SESSIONS }), [draft, charLookup]);
+  const js = useMemo(() => result.errors.length ? '' : L.emitJs(draft, charLookup), [draft, charLookup, result]);
+  const diveLine = useMemo(() => L.emitDive(draft), [draft]);
+
+  const up = (path, v) => setDraft(set(draft, path, v));
+  const loadable = useMemo(() => Object.entries(SPECIAL_SESSIONS)
+    .filter(([id, s]) => !id.startsWith('oops-all-') && id !== 'bc-predictions' && Array.isArray(s.members) && s.members.length <= 40)
+    .map(([id, s]) => [id, s.displayName]), []);
+
+  const flash = (t) => { setMsg(t); setTimeout(() => setMsg(''), 2500); };
+  const copy = async (text, what) => {
+    try { await navigator.clipboard.writeText(text); flash(`${what} copied.`); } catch { flash('Copy failed. Select the text and copy it by hand.'); }
+  };
+
+  /* ----- navigation: open a section/slot/member and scroll to it ----- */
+  const scrollTo = (elId) => setTimeout(() => {
+    const el = document.getElementById(elId); if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.remove('flash-hl'); void el.offsetWidth; el.classList.add('flash-hl');
+  }, 60);
+  const go = (target) => {
+    if (L.QUIP_ORDER.includes(target)) {
+      setOpenMap(m => ({ ...m, quips: true }));
+      setSlotMap(m => ({ ...m, [target]: true }));
+      scrollTo('slot-' + target);
+    } else if (target.startsWith('member:')) {
+      const i = Number(target.slice(7));
+      setOpenMap(m => ({ ...m, members: true }));
+      setMemberMap(m => ({ ...m, [i]: true }));
+      scrollTo('member-' + i);
+    } else {
+      setOpenMap(m => ({ ...m, [target]: true }));
+      scrollTo('sec-' + target);
+    }
+  };
+  const slotOpen = (k) => {
+    if (slotMap[k] !== undefined) return slotMap[k];
+    return L.LUNAR_SLOTS.includes(k) ? draft.quips[k].enabled : draft.quips[k].mode !== 'none';
+  };
+  const toggleSlot = (k) => setSlotMap(m => ({ ...m, [k]: !slotOpen(k) }));
+  const setAllSlots = (v) => setSlotMap(Object.fromEntries(L.QUIP_ORDER.map(k => [k, v])));
+  const customizedSlots = () => L.QUIP_ORDER.filter(k => L.LUNAR_SLOTS.includes(k) ? draft.quips[k].enabled : draft.quips[k].mode !== 'none');
+  const onlyCustomized = () => setSlotMap(Object.fromEntries(L.QUIP_ORDER.map(k => [k, customizedSlots().includes(k)])));
+  const memberOpen = (i) => !!memberMap[i];
+  const setAllMembers = (v) => setMemberMap(Object.fromEntries(draft.members.map((_, i) => [i, v])));
+  const errTarget = (path) => {
+    if (/^(id|displayName|aliases)/.test(path)) return 'identity';
+    if (/^members\.(\d+)/.test(path)) return 'member:' + path.split('.')[1];
+    if (/^(members|code)/.test(path)) return 'members';
+    const q = path.match(/^quips\.([A-Za-z]+)/); if (q) return q[1];
+    if (/^(theme|assets)/.test(path)) return 'theme';
+    if (/^dive/.test(path)) return 'dive';
+    return 'output';
+  };
+
+  const addKnown = () => {
+    const name = addName.trim();
+    if (!charLookup[name]) { flash(`"${name}" isn't in characters.json.`); return; }
+    const i = draft.members.length;
+    setDraft({ ...draft, members: [...draft.members, { ...L.blankMember(), characterKey: name }] });
+    setMemberMap(m => ({ ...m, [i]: true }));
+    setAddName('');
+  };
+  const addCustom = () => {
+    const i = draft.members.length;
+    setDraft({ ...draft, members: [...draft.members, { ...L.blankMember(), custom: true }] });
+    setMemberMap(m => ({ ...m, [i]: true }));
+  };
+  const removeMember = (i) => {
+    setDraft({ ...draft, members: draft.members.filter((_, j) => j !== i) });
+    setMemberMap(m => Object.fromEntries(Object.entries(m).filter(([k]) => Number(k) !== i).map(([k, v]) => [Number(k) > i ? Number(k) - 1 : k, v])));
+  };
+
+  const downloadDraft = () => {
+    const blob = new Blob([JSON.stringify(draft, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${draft.id || 'session-draft'}.session-draft.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    setDirty(false); flash('Draft saved.');
+  };
+  const loadDraftFile = (file) => {
+    if (!file) return;
+    const fr = new FileReader();
+    fr.onload = () => {
+      try { replaceDraft(L.normalizeDraft(JSON.parse(fr.result))); flash('Draft loaded.'); }
+      catch (e) { flash('That file is not a valid draft: ' + e.message); }
+    };
+    fr.readAsText(file);
+  };
+  useEffect(() => {
+    const h = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); downloadDraft(); } };
+    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
+  });
+
+  const nErr = result.errors.length, nWarn = result.warnings.length;
+  const secSummary = {
+    identity: `${draft.displayName || 'untitled'} · ${draft.id || 'no id'} · ${draft.aliases.filter(a => a.trim()).length} alias(es)`,
+    members: `${draft.members.length} member${draft.members.length === 1 ? '' : 's'} · code ${result.code || '—'}`,
+    quips: `${customizedSlots().length} of ${L.QUIP_ORDER.length} customized`,
+    theme: `${[...Object.values(draft.theme), draft.assets.bannerArt, draft.assets.gridBackground, draft.assets.layerOrbOverride].filter(Boolean).length} set`,
+    dive: draft.dive.enabled ? `${draft.dive.shape} · ${draft.dive.flashColor}` : 'default',
+    output: nErr ? `${nErr} error${nErr === 1 ? '' : 's'}` : (nWarn ? `ready, ${nWarn} warning${nWarn === 1 ? '' : 's'}` : 'ready'),
+  };
+  const jumpIds = [['identity', 'Identity'], ['members', 'Members'], ['quips', 'Quips'], ['theme', 'Theme'], ['dive', 'Dive'], ['output', 'Output']];
+
+  return (
+    <div className="sd-wrap">
+      {/* ───── sticky toolbar ───── */}
+      <div className="sd-bar" ref={barRef}>
+        <div className="row">
+          <span className="brand">Session Designer</span>
+          <select style={{ width: 210 }} value={loadId} onChange={e => setLoadId(e.target.value)}>
+            <option value="">Load an existing session…</option>
+            {loadable.map(([id, name]) => <option key={id} value={id}>{name} ({id})</option>)}
+          </select>
+          <button disabled={!loadId} onClick={() => { replaceDraft(L.draftFromEntry(SPECIAL_SESSIONS[loadId], charLookup)); flash('Loaded.'); }}>Load</button>
+          <button onClick={() => { if (!dirty || confirm('Start a blank draft? Unsaved changes are lost.')) replaceDraft(L.blankDraft()); }}>New</button>
+          <span style={{ flex: 1 }} />
+          <button onClick={downloadDraft} title="Ctrl+S">Save draft{dirty ? ' •' : ''}</button>
+          <button onClick={() => fileRef.current && fileRef.current.click()}>Load draft</button>
+          <input ref={fileRef} type="file" accept=".json,application/json" style={{ display: 'none' }}
+                 onChange={e => { loadDraftFile(e.target.files[0]); e.target.value = ''; }} />
+          <span className={'chip ' + (nErr ? 'bad' : nWarn ? 'meh' : 'good')} onClick={() => go('output')} title="Jump to the output section">
+            {nErr ? `✗ ${nErr} error${nErr === 1 ? '' : 's'}` : nWarn ? `! ${nWarn} warning${nWarn === 1 ? '' : 's'}` : '✓ ready'}
+          </span>
+          <button className="primary" disabled={!js} onClick={() => copy(js, 'Entry')}>Copy entry</button>
+        </div>
+        <div className="row" style={{ marginBottom: 0 }}>
+          {jumpIds.map(([id, label]) => <button key={id} className="jump" onClick={() => go(id)}>{label}</button>)}
+          <span style={{ color: '#444' }}>|</span>
+          <button className="jump" onClick={() => setAll(SECTION_IDS, true)}>Expand all</button>
+          <button className="jump" onClick={() => setAll(SECTION_IDS, false)}>Collapse all</button>
+          <span style={{ color: '#444' }}>|</span>
+          <span className="note">Preview:</span>
+          <button className="jump" onClick={() => setAll(MOCK_IDS, true)}>show all</button>
+          <button className="jump" onClick={() => setAll(MOCK_IDS, false)}>hide all</button>
+          <span style={{ flex: 1 }} />
+          <span className="note">Form width</span>
+          <input type="range" min="440" max="900" step="20" value={formW} onChange={e => setFormW(Number(e.target.value))} style={{ width: 90 }} />
+          {msg && <span className="note ok">{msg}</span>}
+          {draft.replacing && <span className="note warn">Editing an existing session. The output replaces that entry.</span>}
+        </div>
+      </div>
+
+      <div className="sd-layout">
+        {/* ───── form ───── */}
+        <div>
+          <Section id="identity" title="Identity" summary={secSummary.identity} open={isOpen('identity')} onToggle={toggle}>
+            <div className="row" style={{ marginTop: 8 }}>
+              <div className="grow"><Field label="Display name"><Txt value={draft.displayName} onChange={v => setDraft({ ...draft, displayName: v, id: (draft.id && draft.id !== L.slugify(draft.displayName)) ? draft.id : L.slugify(v) })} /></Field></div>
+              <div className="grow"><Field label="Id (slug)"><Txt value={draft.id} onChange={v => up('id', v)} /></Field></div>
+            </div>
+            <Field label="Aliases (one per line; typed in Code Entry or the URL hash)" note="Matched exactly, so case matters.">
+              <Area rows={3} value={draft.aliases.join('\n')} onChange={v => up('aliases', v.split('\n').map(s => s.trim()))} />
+            </Field>
+            <Field label="Description (one line)"><Txt value={draft.description} onChange={v => up('description', v)} /></Field>
+            <Field label="Flavor (longer intro, optional)"><Area value={draft.flavor} onChange={v => up('flavor', v)} /></Field>
+          </Section>
+
+          <Section id="members" title="Members" summary={secSummary.members} open={isOpen('members')} onToggle={toggle}
+                   right={draft.members.length > 1 && <>
+                     <button className="jump" onClick={() => setAllMembers(true)}>expand</button>
+                     <button className="jump" onClick={() => setAllMembers(false)}>collapse</button></>}>
+            <div className="row" style={{ margin: '8px 0 10px' }}>
+              <input list="char-names" className="grow" type="text" value={addName} placeholder="Add a character from characters.json…"
+                     onChange={e => setAddName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') addKnown(); }} />
+              <datalist id="char-names">{Object.keys(charLookup).map(n => <option key={n} value={n} />)}</datalist>
+              <button onClick={addKnown}>Add</button>
+              <button onClick={addCustom}>+ Custom member</button>
+            </div>
+            {draft.members.map((m, i) => (
+              <MemberRow key={i} m={m} i={i} charLookup={charLookup} open={memberOpen(i)}
+                         onToggle={() => setMemberMap(mm => ({ ...mm, [i]: !mm[i] }))}
+                         onChange={nm => setDraft({ ...draft, members: draft.members.map((x, j) => j === i ? nm : x) })}
+                         onRemove={() => removeMember(i)} />
+            ))}
+            {!draft.members.length && <div className="note">No members yet. Add a character above.</div>}
+          </Section>
+
+          <Section id="quips" title="Quips" summary={secSummary.quips} open={isOpen('quips')} onToggle={toggle}
+                   right={<>
+                     <button className="jump" onClick={onlyCustomized}>only customized</button>
+                     <button className="jump" onClick={() => setAllSlots(true)}>expand</button>
+                     <button className="jump" onClick={() => setAllSlots(false)}>collapse</button></>}>
+            <div className="note" style={{ margin: '8px 0' }}>Speakers come from the members above; "Narrator" is the page's own voice. Each slot shows the default text this lineup produces. Click a mock-up on the right to jump to its slot.</div>
+            <h3>Orbs</h3>
+            {L.ORB_SLOTS.map(k => <SlotEditor key={k} k={k} slot={draft.quips[k]} members={draft.members} open={slotOpen(k)} onToggle={toggleSlot}
+              def={narr ? (narr.orbs[k] || null) : undefined} onChange={v => up(`quips.${k}`, v)} />)}
+            <h3>Cards</h3>
+            {L.CARD_SLOTS.map(k => <SlotEditor key={k} k={k} slot={draft.quips[k]} members={draft.members} open={slotOpen(k)} onToggle={toggleSlot}
+              def={narr ? (narr.cards[k] || null) : undefined} onChange={v => up(`quips.${k}`, v)} />)}
+            <h3>Lunar</h3>
+            {L.LUNAR_SLOTS.map(k => <LunarEditor key={k} k={k} slot={draft.quips[k]} members={draft.members} open={slotOpen(k)} onToggle={toggleSlot}
+              defs={narr && narr.lunar ? narr.lunar[k === 'lunarProspit' ? 'prospit' : 'derse'] : null} onChange={v => up(`quips.${k}`, v)} />)}
+          </Section>
+
+          <Section id="theme" title="Theme and assets" summary={secSummary.theme} open={isOpen('theme')} onToggle={toggle}>
+            <div className="note" style={{ margin: '8px 0' }}>Only the layer orb override is used by the results page today; the rest is stored on the entry for later.</div>
+            <div className="row">
+              <div className="grow"><Field label="Background (color or url(...))"><Txt value={draft.theme.bg} onChange={v => up('theme.bg', v)} /></Field></div>
+              <div className="grow"><Field label="Accent color"><ColorField value={draft.theme.accent} onChange={v => up('theme.accent', v)} /></Field></div>
+            </div>
+            <div className="row">
+              <div className="grow"><Field label="Border color"><ColorField value={draft.theme.border} onChange={v => up('theme.border', v)} /></Field></div>
+              <div className="grow"><Field label="Title font (CSS font-family)"><Txt value={draft.theme.fontTitle} onChange={v => up('theme.fontTitle', v)} /></Field></div>
+            </div>
+            <Field label="Banner art"><Txt value={draft.assets.bannerArt} onChange={v => up('assets.bannerArt', v)} placeholder="./images/..." /></Field>
+            <Field label="Grid background"><Txt value={draft.assets.gridBackground} onChange={v => up('assets.gridBackground', v)} placeholder="./images/..." /></Field>
+            <Field label="Layer orb override"><Txt value={draft.assets.layerOrbOverride} onChange={v => up('assets.layerOrbOverride', v)} placeholder="./images/rungs-layers/..." /></Field>
+            <Field label="Assets still needed (one per line)">
+              <Area rows={2} value={draft.assets.needs.join('\n')} onChange={v => up('assets.needs', v.split('\n'))} />
+            </Field>
+          </Section>
+
+          <Section id="dive" title="Scry dive" summary={secSummary.dive} open={isOpen('dive')} onToggle={toggle}>
+            <label style={{ display: 'flex', gap: 6, alignItems: 'center', margin: '8px 0' }}>
+              <input type="checkbox" checked={draft.dive.enabled} onChange={e => up('dive.enabled', e.target.checked)} />
+              Give this session its own scry animation
+            </label>
+            {draft.dive.enabled && (
+              <div className="row">
+                <div style={{ width: 200 }}><Field label="Shape">
+                  <select value={draft.dive.shape} onChange={e => up('dive.shape', e.target.value)}>
+                    {L.DIVE_SHAPES.map(s => <option key={s}>{s}</option>)}
+                  </select></Field></div>
+                <div style={{ width: 200 }}><Field label="Flash color"><ColorField value={draft.dive.flashColor} onChange={v => up('dive.flashColor', v)} /></Field></div>
+              </div>
+            )}
+          </Section>
+
+          <Section id="output" title="Output" summary={secSummary.output} open={isOpen('output')} onToggle={toggle}>
+            <div style={{ marginTop: 8 }}>
+              {result.errors.map((e, i) => <div key={'e' + i} className="err"><button className="jump" style={{ color: '#ff7b7b' }} onClick={() => go(errTarget(e.path))}>✗ {e.msg}</button></div>)}
+              {result.warnings.map((e, i) => <div key={'w' + i} className="warn"><button className="jump" style={{ color: '#e8c15a' }} onClick={() => go(errTarget(e.path))}>! {e.msg}</button></div>)}
+              {!nErr && <div className="ok">✓ Ready to copy{nWarn ? ' (with warnings above)' : ''}.</div>}
+            </div>
+            <div className="row" style={{ margin: '10px 0' }}>
+              <button className="primary" disabled={!js} onClick={() => copy(js, 'Entry')}>Copy SPECIAL_SESSIONS entry</button>
+              {diveLine && <button disabled={!js} onClick={() => copy(diveLine, 'Dive line')}>Copy SPECIAL_DIVE line</button>}
+            </div>
+            <div className="note" style={{ marginBottom: 6 }}>
+              Paste the entry inside <code>SPECIAL_SESSIONS</code> in components/special-sessions.js{diveLine ? <>, and the dive line inside <code>SPECIAL_DIVE</code> in scry.html</> : ''}. Members are emitted in code order.
+            </div>
+            <pre className="out">{js || '(fix the errors above to see the entry)'}{diveLine ? '\n\n// scry.html → SPECIAL_DIVE\n' + diveLine : ''}</pre>
+          </Section>
+        </div>
+
+        {/* ───── preview ───── */}
+        <div className="sd-preview">
+          <MockHeader draft={draft} ui={ui} onPick={go} />
+          <MockMembers draft={draft} charLookup={charLookup} code={result.code} ui={ui} onPick={go} />
+          <MockOrbs draft={draft} speakers={speakers} narr={narr} ui={ui} onPick={go} />
+          <MockCards draft={draft} speakers={speakers} narr={narr} ui={ui} onPick={go} />
+          <MockLunar draft={draft} speakers={speakers} narr={narr} ui={ui} onPick={go} />
+          <MockDive draft={draft} ui={ui} onPick={go} />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>

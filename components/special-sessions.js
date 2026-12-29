@@ -646,7 +646,7 @@ const SPECIAL_SESSIONS = {
       lunarProspit: {
         header: {speaker: "Jake English", text: "So therere four of us prospitan prats now!"},
         activity: { speaker: 'Jane Crocker', text: "And, like our session, we're just a smidge on the active side! Surprising, no?" },
-        center:   { speaker: 'June Egbert', text: "apparently the center fo us prospit dreamers is like combining me and jane!\nthat's really weird..." },
+        center:   { speaker: 'June Egbert', text: "apparently the center for us prospit dreamers is like combining me and jane!\nthat's really weird..." },
         rep:      { speaker: 'Jade Harley', text: "the best symbol for us now are the meteors, according to rose!"},
       },
       lunarDerse: {
@@ -909,11 +909,11 @@ const SPECIAL_SESSIONS = {
   },
 
   /* =====================================================================
-     OC — CounterQuest Pre-Scratch (CQ1 / STERA v2.0)
+     OC — Counterquest, Pre-Scratch (CQ1 / STERA v2.0)
      ===================================================================== */
   'cq1': {
     id:          'cq1',
-    displayName: 'CounterQuest — Pre-Scratch',
+    displayName: 'Counterquest',
     aliases:     ['CQ1', 'STERA2', '0928', 'FINDER', 'MOUNTDOOM', 'FRACTURED'],
     code:        '4A25516707918C2D82',
     description: 'STERA v2.0. A game perfected.',
@@ -1003,12 +1003,12 @@ const SPECIAL_SESSIONS = {
   },
 
   /* =====================================================================
-     OC — CounterQuest Post-Scratch (CQ2 / STERA v0.5)
+     OC — Win If U Want, Post-Scratch (CQ2 / STERA v0.5)
      ===================================================================== */
   'cq2': {
     id:          'cq2',
-    displayName: 'CounterQuest — Post-Scratch',
-    aliases:     ['CQ2', 'STERA0-5', '0214', 'HUNGARR', 'BAILOUT', 'MEAN2ME'],
+    displayName: 'Win If U Want',
+    aliases:     ['CQ2', 'WINIFUWANT', 'STERA0-5', '0214', 'HUNGARR', 'BAILOUT', 'MEAN2ME'],
     code:        '2413629B2A32B11C21',
     description: 'STERA v0.5. A game broken, to sate a terror\'s hunger.',
     flavor:      null,
@@ -1099,11 +1099,11 @@ const SPECIAL_SESSIONS = {
   },
 
   /* =====================================================================
-     OC — CounterQuest Combined (CQ1 + CQ2)
+     OC — Counterquest (END), combined (CQ1 + CQ2)
      ===================================================================== */
   'counterquest': {
     id:          'counterquest',
-    displayName: 'CounterQuest — Combined',
+    displayName: 'Counterquest (END)',
     aliases:     ['COUNTERQUEST', 'STERA', 'CQEND', '1142'],
     code:        '2413624A25516717918C29B2A32B11C21D82',
     description: 'A terror\'s hunger finally sated.',
@@ -1137,7 +1137,7 @@ const SPECIAL_SESSIONS = {
       balance: {
         speaker: 'Thorn Derosin',
         orb:     'Në Terezi',
-        quip:    "No surprise. The cycles of our clock tick evenly. Not early, not late.",
+        quip:    "The cycles of our clock tick evenly. Not early, not late.",
       },
       avatar: {
         speaker: 'Hugo Méridien',
@@ -1628,10 +1628,7 @@ const SPECIAL_SESSIONS = {
     assets: { bannerArt: null, gridBackground: null, layerOrbOverride: null, needs: [] },
 
     quips: {
-      /* All voiced by cesiumCalamity — the HSOD mod running the show —
-         so quips render in that member's forest-green (#1B7539). Rung,
-         closest-knit, leader, and lunar slots left null so the narrator
-         voice handles them. */
+      /* All voiced by me, so they use my stuff. */
       balance: {
         speaker: 'cesiumCalamity',
         orb:     'Moderately Passive',
@@ -1762,9 +1759,6 @@ const OOPS_CLASS_PLURALS = {
 
 /* =========================================================================
    THE INFLUENCERS
-   The four Beyond Canon influencers with confirmed classpects (per the
-   Connector's characters.json). Dive uses the Life glyph in Silas's
-   green (#71d666).
    ========================================================================= */
 SPECIAL_SESSIONS['influencers'] = (function buildInfluencersEntry() {
   /* Members defined inline rather than fetched from characters.json so

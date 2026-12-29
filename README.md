@@ -8,6 +8,14 @@ Inspired by *Homestuck* by Andrew Hussie.
 
 ## Most Recent Update
 
+Frosty Festivities (12/28/2026):
+
+- **Random** tab: roll a random session with options for duplicates, moons, balance, and more
+- Custom members in Text Entry: name them and pick their colors
+- New **wordmark** on the homepage
+- Glowing aspect symbols, unlocked through Connector secrets
+- Fixed glyph sizing in Zen/Firefox
+
 Fresh Blood (10/13/2026), Hotfix 1 (10/30/2026):
 
 - Recentered the Blood emblem inside its glyph disc (gash now sits at the disc center)
@@ -41,7 +49,7 @@ Prediction Schmonviction (6/27/2026)
 
 The **Scryer** gives you a complex breakdown of any generic session into some interpretable statistics and labels.
 
-It is as simple as entering a session in by any of three methods (graph, text parse, raw code), and away you go.
+It is as simple as entering a session in by any of four methods (graph, text parse, raw code, random), and away you go.
 
 ## Code Structure
 
@@ -52,6 +60,7 @@ It is as simple as entering a session in by any of three methods (graph, text pa
 ├── scry.html                   # Main app (entry + inside-session frames)
 ├── settings.html               # Sitewide settings (Polarity, glyph style, substance)
 ├── spin.html                   # :3 :3 :3
+├── robots.txt, sitemap.xml     # Search engine files
 │
 ├── components/                 # Shared React components + session data-layer
 │
@@ -60,12 +69,11 @@ It is as simple as entering a session in by any of three methods (graph, text pa
 ├── images/
 │   ├── aspects/                # Aspect icons (no-bg + with-bg)
 │   ├── bg/                     # Interior backdrops (mobile / pc)
+│   ├── classes/                # Class emblems
 │   ├── griddecorators/         # Session-center, lunar-center marks
-│   ├── logos/                  # Scryer wordmarks (Regular / Bright / Dark)
+│   ├── logos/                  # Scryer logos and wordmarks
 │   ├── moons/                  # Prospit / Derse / Dual assets
 │   ├── playericons-deco/       # Crowns, chevrons, player pawns
 │   ├── rungs-layers/           # Rung-band iconography
 │   └── special/                # Symbols (humans / trolls) + one-off art
-│
-└── snd/                        # UI chimes
 ```

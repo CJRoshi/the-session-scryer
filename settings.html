@@ -429,7 +429,8 @@
     const graphSettings     = ['graphXAxisLabels', 'graphYAxisLabels'];
     // Style = ring color, outline, text font (font moved here from
     // Substance since it affects visual style, not information content).
-    const styleSettings     = ['glyphRingMode', 'glyphOutlineMode', 'glyphOutlineThickness', 'substanceFont', 'imageExportFormat'];
+    const styleSettings     = ['glyphRingMode', 'glyphAspectStyle', 'glyphOutlineMode', 'glyphOutlineThickness', 'substanceFont', 'imageExportFormat']
+      .filter(name => ScryerSettings.registry[name].values.length > 1);
     // Substance = the information-bearing text + icon overlays.
     const substanceSettings = ['substanceTop', 'substanceLeft', 'substanceRight', 'substanceBottom'];
 

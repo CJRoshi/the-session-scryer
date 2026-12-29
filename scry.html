@@ -446,7 +446,8 @@
     .moon-btn { width: 36px; height: 36px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
     .moon-btn.active { border-color: #fff; box-shadow: 0 0 6px rgba(255,255,255,0.6); }
     textarea { background-color: #111; color: #eee; border: 1px solid #444; padding: 8px; font-family: inherit; }
-    input[type=text] { background-color: #111; color: #eee; border: 1px solid #444; padding: 6px; font-family: inherit; }
+    input[type=text], input[type=number], select { background-color: #111; color: #eee; border: 1px solid #444; padding: 6px; font-family: inherit; color-scheme: dark; }
+    select option { background-color: #111; color: #eee; }
     .err { color: #ff6b6b; }
     .ok  { color: #6bff6b; }
 
@@ -2051,7 +2052,7 @@ const SPECIAL_DIVE = {
   'caliborn-only': { shape: 'time',      flashColor: '#b70d0e' },
   // Just-Calliope — Space glyph in the canonical Space color.
   'al-only':      { shape: 'space',      flashColor: '#000000' },
-  // CounterQuest / STERA — each SCRY rolls between Hugo (4) and
+  // Counterquest / STERA — each SCRY rolls between Hugo (4) and
   // Thorn (1). Reflects the asymmetry of how often each is the
   // session's POV figure.
   'cq1':          cqDiveRoll,
@@ -4689,11 +4690,25 @@ const App = () => {
 
   const sessionCode = useMemo(() => encodeSession(session), [session]);
   
+  /* Custom member lines ("name" / #color in Text Entry) beat special-session
+     lookup. They only apply while the live session still matches what the
+     text parses to (a Graph/Code edit after the fact drops them). */
+  const customMembers = parseResult.customMembers || [];
+  const customActive = useMemo(
+    () => text.trim() !== '' && customMembers.length > 0 && encodeSession(parseResult.players) === sessionCode,
+    [text, parseResult, sessionCode]
+  );
+  const customContext = useMemo(() => customActive ? {
+    custom: true,
+    members: customMembers.map((m, i) => ({
+      characterKey: `custom-${i}`, name: m.name, color: m.color, symbol: null,
+      classpect: [m.class, m.aspect], moon: m.moon, lunarsway: m.moon,
+    })),
+  } : null, [customActive, parseResult]);
   const specialContext = useMemo(
-    () => (typeof specialSessionByCode === 'function')
-      ? specialSessionByCode(sessionCode)
-      : null,
-    [sessionCode]
+    () => customContext
+      || ((typeof specialSessionByCode === 'function') ? specialSessionByCode(sessionCode) : null),
+    [sessionCode, customContext]
   );
   
   const effectiveCharLookup = useMemo(() => {
@@ -4723,6 +4738,7 @@ const App = () => {
           color:     m.color     || null,
           symbol:    m.symbol    || null,
           classpect: Array.isArray(m.classpect) ? m.classpect : null,
+          ...(m.lunarsway ? { lunarsway: m.lunarsway } : {}),
         };
       }
     }
@@ -5021,8 +5037,8 @@ const App = () => {
       // otherwise fall back to the raw hex code. '#inside' is no
       // longer used as a bare marker — the presence of ANY non-empty
       // hash means "inside" view.
-      const specialHit = (typeof specialSessionByCode === 'function')
-        ? specialSessionByCode(sessionCode) : null;
+      const specialHit = (customActive || typeof specialSessionByCode !== 'function')
+        ? null : specialSessionByCode(sessionCode);
       const alias = specialHit && specialHit.aliases && specialHit.aliases[0];
       const hashVal = alias || sessionCode || 'inside';
       window.history.pushState({ frame: 'inside' }, '', '#' + hashVal);
@@ -5071,8 +5087,8 @@ const App = () => {
   useEffect(() => {
     if (frame !== 'inside') return;
     try {
-      const specialHit = (typeof specialSessionByCode === 'function')
-        ? specialSessionByCode(sessionCode) : null;
+      const specialHit = (customActive || typeof specialSessionByCode !== 'function')
+        ? null : specialSessionByCode(sessionCode);
       const alias = specialHit && specialHit.aliases && specialHit.aliases[0];
       const hashVal = alias || sessionCode || 'inside';
       const target = '#' + hashVal;
@@ -5083,7 +5099,7 @@ const App = () => {
         );
       }
     } catch (_) { /* ignore */ }
-  }, [frame, sessionCode]);
+  }, [frame, sessionCode, customActive]);
 
   useEffect(() => {
     const onPop = () => {
@@ -5286,6 +5302,13 @@ const App = () => {
     }
   };
 
+  const handleRoll = (players) => {
+    lastEditor.current = 'code';
+    setSession(players);
+    setText('');
+    setDecodeErrors([]);
+  };
+
   const handleClear = () => {
     lastEditor.current = 'code';
     setSession([]);
@@ -5302,7 +5325,8 @@ const App = () => {
       {[
         { id: 'text',  label: 'Text Entry'  },
         { id: 'graph', label: 'Graph Entry' },
-        { id: 'code',  label: 'Code Entry'  }
+        { id: 'code',  label: 'Code Entry'  },
+        { id: 'random', label: 'Random' }
       ].map(tab => (
         <button
           key={tab.id}
@@ -5321,6 +5345,11 @@ const App = () => {
     <div className="panel">
       <h2>Text entry</h2>
       <TextEntry text={text} onTextChange={handleTextChange} parseResult={parseResult} />
+    </div>
+  ) : entryMode === 'random' ? (
+    <div className="panel">
+      <h2>Random session</h2>
+      <RandomEntry onRoll={handleRoll} />
     </div>
   ) : entryMode === 'code' ? (
     <div className="panel">

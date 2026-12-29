@@ -73,23 +73,78 @@ function parsePlayerChunk(chunk) {
   return out;
 }
 
+/* ---- Custom member lines -------------------------------------------------
+   A line carrying a "quoted name" and/or a #hex color is a CUSTOM member:
+   exactly one player per line, e.g.
+       Knight of Time, Derse, "Dave Strider", #E00707
+   Everything left after the markers come out is read like any other player
+   (class, aspect, optional moon; commas and filler words are ignored).
+   Lines without markers behave exactly as before (comma-separated players). */
+const CUSTOM_NAME_RE  = /["\u201C]([^"\u201D]*)["\u201D]/g;
+const CUSTOM_COLOR_RE = /#[^\s,"\u201C\u201D]*/g;
+
+function lineHasCustomMarkers(line) {
+  return /["\u201C\u201D]/.test(line) || line.includes('#');
+}
+
+function parseCustomLine(line) {
+  const errors = [];
+  let rest = line;
+  const names = [];
+  rest = rest.replace(CUSTOM_NAME_RE, (_, n) => { names.push(n.trim()); return ' '; });
+  if (/["\u201C\u201D]/.test(rest)) errors.push('Unbalanced quotation marks around the name');
+  const colors = [];
+  rest = rest.replace(CUSTOM_COLOR_RE, (m) => { colors.push(m); return ' '; });
+  if (names.length > 1)  errors.push('More than one "name" on a line');
+  if (colors.length > 1) errors.push('More than one #color on a line');
+  if (names.length === 1 && !names[0]) errors.push('The "name" is empty');
+  let color = null;
+  if (colors.length >= 1) {
+    if (/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(colors[0])) {
+      color = colors[0].length === 4
+        ? '#' + colors[0].slice(1).split('').map(c => c + c).join('').toUpperCase()
+        : colors[0].toUpperCase();
+    } else {
+      errors.push(`"${colors[0]}" isn't a hex color (use #RGB or #RRGGBB)`);
+    }
+  }
+  const p = parsePlayerChunk(rest);
+  if (!p) { errors.push('Missing Class and Aspect'); return { errors }; }
+  if (p.count > 1) errors.push('A custom line is one member (no count prefix)');
+  errors.push(...p.errors);
+  if (errors.length) return { errors };
+  return {
+    errors,
+    player: { class: p.class, aspect: p.aspect, moon: p.moon },
+    custom: { name: names[0] || `${p.class} of ${p.aspect}`, color, class: p.class, aspect: p.aspect, moon: p.moon },
+  };
+}
+
 function parseSession(text) {
-  const chunks = text.split(/[\n,]/).map(s => s.trim()).filter(s => s.length > 0);
   const players = [];
   const errors  = [];
-  chunks.forEach((chunk, idx) => {
-    const p = parsePlayerChunk(chunk);
-    if (!p) return;
-    if (p.errors.length === 0) {
-      const n = p.count || 1;
-      for (let i = 0; i < n; i++) {
-        players.push({ class: p.class, aspect: p.aspect, moon: p.moon });
-      }
-    } else {
-      errors.push({ chunk, line: idx + 1, errors: p.errors });
+  const customMembers = [];
+  text.split('\n').forEach((rawLine, lineIdx) => {
+    const line = rawLine.trim();
+    if (!line) return;
+    if (lineHasCustomMarkers(line)) {
+      const r = parseCustomLine(line);
+      if (r.errors.length) errors.push({ chunk: line, line: lineIdx + 1, errors: r.errors });
+      else { players.push(r.player); customMembers.push(r.custom); }
+      return;
     }
+    line.split(',').map(s => s.trim()).filter(s => s.length > 0).forEach((chunk) => {
+      const p = parsePlayerChunk(chunk);
+      if (!p) return;
+      if (p.errors.length === 0) {
+        const n = p.count || 1;
+        for (let i = 0; i < n; i++) players.push({ class: p.class, aspect: p.aspect, moon: p.moon });
+      } else {
+        errors.push({ chunk, line: lineIdx + 1, errors: p.errors });
+      }
+    });
   });
-  return { players, errors };
+  return { players, errors, customMembers };
 }
 
 function sortPlayers(players) {

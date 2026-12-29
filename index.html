@@ -22,17 +22,6 @@
   <meta name="twitter:description" content="A web-based tool for analyzing Sburb sessions composed of multiple classpects. Built as an extension of The Classpect Connector." />
   <meta name="twitter:image" content="https://cjroshi.github.io/the-session-scryer/images/logos/regular.png" />
 
-  <!-- =====================================================================
-       Phase G: deep-link compatibility bridge.
-       Old shareable URLs were produced as `…/session-prototype/#CODE` back
-       when index.html WAS the app. Now that index.html is the Home page
-       and the app lives at scry.html, those URLs would just dump the user
-       on Home with a useless hash. This script runs SYNCHRONOUSLY in the
-       <head> (before anything else loads) — if it sees a non-empty,
-       non-'#inside' hash, it forwards the user to scry.html with the
-       hash preserved, so the old links still land in the results view.
-       Uses location.replace so the redirect doesn't pollute history.
-       ===================================================================== -->
   <script>
     (function () {
       var h = window.location.hash;
@@ -49,18 +38,14 @@
        folder for in-page use where they fit better. -->
   <link rel="icon" type="image/png" href="./images/logos/regular.png" />
 
-  <!-- React 18 + Babel + Tailwind (matches scry.html so the shared
-       ScryerHeader / ScryerFooter components compile the same way). -->
+  <!-- React 18 + Babel + Tailwind. -->
   <script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.development.js"></script>
   <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js"></script>
   <script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
 
   <style>
-    /* Local copy of Typostuck — same font scry.html uses, mirrored here
-       so the Home page chrome (title block, sample session cards) match
-       the app's display face. Carima is loaded for parity in case any
-       future Home embellishment wants it. */
+    /* Local copy of Typostuck. */
     @font-face {
       font-family: 'Typostuck';
       src: url('./fonts/TYPOSTUCK.ttf') format('truetype');
@@ -106,6 +91,15 @@
         drop-shadow(0 0 12px rgba(60, 108, 184, 0.45))
         drop-shadow(0 6px 18px rgba(0, 0, 0, 0.7));
     }
+    .home-hero-wordmark {
+      display: block;
+      width: min(480px, 90%);
+      height: auto;
+      margin: 0 auto;
+      filter:
+        drop-shadow(0 0 12px rgba(60, 108, 184, 0.45))
+        drop-shadow(0 6px 18px rgba(0, 0, 0, 0.7));
+    }
     .home-hero-title {
       font-family: 'Typostuck', 'Courier New', monospace;
       font-size: 3rem;
@@ -132,10 +126,7 @@
     .home-hero-blurb p { margin: 0 0 12px; }
     .home-hero-blurb p:last-child { margin-bottom: 0; }
 
-    /* "Begin Scrying →" CTA. Mirrors the SCRY button on scry.html
-       (Typostuck, uppercase, console-command spacing) so the Home CTA
-       reads as the same family — "this is the button that takes you
-       into the scrying flow." */
+    /* "Begin Scrying →" CTA. Mirrors the SCRY button on scry.html. */
     .home-cta {
       display: inline-block;
       font-family: 'Typostuck', 'Courier New', monospace;
@@ -267,10 +258,12 @@
           is a plain anchor to scry.html so it benefits from native
           link behavior (tab middle-click, copy link, etc.). */}
       <section className="home-hero">
-        <img className="home-hero-logo"
-             src="./images/logos/regular.png"
-             alt="The Session Scryer logo"/>
-        <h1 className="home-hero-title">The Session Scryer</h1>
+        <h1 className="home-hero-title">
+          {/* Dark-page variant: the lettering is near-black, so it has a gray outline. */}
+          <img className="home-hero-wordmark"
+               src="./images/logos/wordmark-dark.png"
+               alt="The Session Scryer"/>
+        </h1>
         <div className="home-hero-tagline">A Classpect Connector tool</div>
         <div className="home-hero-blurb">
           <p>

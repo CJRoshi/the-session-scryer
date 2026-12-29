@@ -268,7 +268,7 @@ async function loadRingStrokeOverlay(className, outlineColor, strokeW = 1) {
   document.body.removeChild(holder);
 
   // Two serializations: imgSvg, inlineSvg
-  const imgSvg = new XMLSerializer().serializeToString(svgEl);
+  const imgSvg = svgWithIntrinsicSize(new XMLSerializer().serializeToString(svgEl));
   svgEl.setAttribute('width',  '100%');
   svgEl.setAttribute('height', '100%');
   svgEl.setAttribute('style',  'display:block;');
@@ -286,13 +286,41 @@ async function loadRingStrokeOverlay(className, outlineColor, strokeW = 1) {
   return result;
 }
 
+/* Give an SVG an explicit pixel width/height taken from its viewBox. */
+function svgWithIntrinsicSize(svgText) {
+  try {
+    const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
+    const el = doc.documentElement;
+    if (!el || el.nodeName.toLowerCase() !== 'svg') return svgText;
+    const isPx = (v) => v && !String(v).includes('%') && parseFloat(v) > 0;
+    if (isPx(el.getAttribute('width')) && isPx(el.getAttribute('height'))) return svgText;
+    const vb = (el.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+    if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
+      el.setAttribute('width',  String(vb[2]));
+      el.setAttribute('height', String(vb[3]));
+    }
+    return new XMLSerializer().serializeToString(el);
+  } catch {
+    return svgText;
+  }
+}
+
 async function rasterize(url, targetLongSide) {
   const img = new Image();
+  let src = url;
+  let sizedUrl = null;
+  if (/\.svg(\?|$)/i.test(url)) {
+    try {
+      const text = await (await fetch(url)).text();
+      sizedUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgWithIntrinsicSize(text));
+      src = sizedUrl;
+    } catch { /* fall back to the plain URL */ }
+  }
   try {
     await new Promise((resolve, reject) => {
       img.onload  = resolve;
       img.onerror = () => reject(new Error(`Failed to load ${url}`));
-      img.src = url;
+      img.src = src;
     });
   } catch (err) { console.error(err); return null; }
   // Preserve the source SVG's aspect ratio when rasterizing.
@@ -306,7 +334,7 @@ async function rasterize(url, targetLongSide) {
   canvas.height = h;
   const ctx = canvas.getContext('2d');
   ctx.drawImage(img, 0, 0, w, h);
-  return { img, rgba: ctx.getImageData(0, 0, w, h).data, w, h, size: w };
+  return { img, rgba: ctx.getImageData(0, 0, w, h).data, w, h, size: w, sizedUrl };
 }
 
 function pixelBboxFraction(rgba, w, h, alphaThresh = 32) {
@@ -383,6 +411,7 @@ async function loadRingGeometry(className) {
   const result = {
     outerFrac, holeFrac, holeCxFrac, holeCyFrac,
     outerCxFrac, outerCyFrac, img: raster.img, url,
+    maskUrl: raster.sizedUrl || url,
   };
   ringGeometryCache[className] = result;
   return result;
@@ -418,8 +447,8 @@ async function loadAspectBboxCropped(aspect) {
   const cropH = bboxFrac.hFrac * vbH;
 
   svgEl.setAttribute('viewBox', `${cropX} ${cropY} ${cropW} ${cropH}`);
-  svgEl.removeAttribute('width');
-  svgEl.removeAttribute('height');
+  svgEl.setAttribute('width',  String(cropW));
+  svgEl.setAttribute('height', String(cropH));
 
   const serialized = new XMLSerializer().serializeToString(svgEl);
   const dataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(serialized);
@@ -430,8 +459,35 @@ async function loadAspectBboxCropped(aspect) {
     finalImg.src = dataUrl;
   });
 
-  const result = { dataUrl, bboxW: cropW, bboxH: cropH, img: finalImg };
+  const result = { dataUrl, bboxW: cropW, bboxH: cropH, cropX, cropY, img: finalImg };
   aspectAssetCache[aspect] = result;
+  return result;
+}
+
+/* Glowing variant of an aspect symbol. */
+const GLOW_PAD = 36;
+const aspectGlowCache = {};
+async function loadAspectGlowCropped(aspect) {
+  if (aspectGlowCache[aspect]) return aspectGlowCache[aspect];
+  const base = await loadAspectBboxCropped(aspect);
+  if (!base) return null;
+  let text;
+  try {
+    text = await (await fetch(`./images/aspects/outline/${aspect}.svg`)).text();
+  } catch { return null; }
+  const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+  const svgEl = doc.documentElement;
+  const x = base.cropX - GLOW_PAD, y = base.cropY - GLOW_PAD;
+  const w = base.bboxW + 2 * GLOW_PAD, h = base.bboxH + 2 * GLOW_PAD;
+  svgEl.setAttribute('viewBox', `${x} ${y} ${w} ${h}`);
+  svgEl.setAttribute('width',  String(w));
+  svgEl.setAttribute('height', String(h));
+  const dataUrl = 'data:image/svg+xml;charset=utf-8,' +
+    encodeURIComponent(new XMLSerializer().serializeToString(svgEl));
+  const img = new Image();
+  await new Promise((resolve) => { img.onload = resolve; img.onerror = resolve; img.src = dataUrl; });
+  const result = { dataUrl, img, growW: w / base.bboxW, growH: h / base.bboxH };
+  aspectGlowCache[aspect] = result;
   return result;
 }
 
@@ -518,12 +574,14 @@ const ClasspectGlyph = React.forwardRef(({
   const [outlineModeSetting, setOutlineModeSetting] = React.useState(() => ScryerSettings.get('glyphOutlineMode'));
   const [outlineThkSetting,  setOutlineThkSetting]  = React.useState(() => ScryerSettings.get('glyphOutlineThickness'));
   const [imageFmtSetting,    setImageFmtSetting]    = React.useState(() => ScryerSettings.get('imageExportFormat'));
+  const [aspectStyleSetting, setAspectStyleSetting] = React.useState(() => ScryerSettings.get('glyphAspectStyle'));
   React.useEffect(() => {
     const onChange = (ev) => {
       if (ev.detail?.name === 'glyphRingMode')         setRingModeSetting(ScryerSettings.get('glyphRingMode'));
       if (ev.detail?.name === 'glyphOutlineMode')      setOutlineModeSetting(ScryerSettings.get('glyphOutlineMode'));
       if (ev.detail?.name === 'glyphOutlineThickness') setOutlineThkSetting(ScryerSettings.get('glyphOutlineThickness'));
       if (ev.detail?.name === 'imageExportFormat')     setImageFmtSetting(ScryerSettings.get('imageExportFormat'));
+      if (ev.detail?.name === 'glyphAspectStyle')      setAspectStyleSetting(ScryerSettings.get('glyphAspectStyle'));
     };
     window.addEventListener('scryer-setting-change', onChange);
     return () => window.removeEventListener('scryer-setting-change', onChange);
@@ -584,7 +642,7 @@ const ClasspectGlyph = React.forwardRef(({
   const discCxPx = innerSize * ((holeCxFrac - outerCxFrac) * ringScale + 0.5);
   const discCyPx = innerSize * ((holeCyFrac - outerCyFrac) * ringScale + 0.5);
 
-  const ringMaskUrl = `./images/classes/rings/${cls}.svg`;
+  const ringMaskUrl = ringGeom?.maskUrl || `./images/classes/rings/${cls}.svg`;
   const holeRadiusPct = (holeSize / innerSize) * 100;
   // Hold each color for a small band at its own end so the ring body
   // shows pure color near its two edges.
@@ -663,6 +721,21 @@ const ClasspectGlyph = React.forwardRef(({
     aspectRenderW = bboxW * scale;
     aspectRenderH = bboxH * scale;
   }
+  // Glowing symbols (Settings > Aspect symbol, unlocked at 1/3 secrets).
+  const glowWanted = aspectStyleSetting === 'glow';
+  const [aspectGlow, setAspectGlow] = React.useState(null);
+  React.useEffect(() => {
+    setAspectGlow(null);
+    if (!glowWanted) return;
+    let cancelled = false;
+    loadAspectGlowCropped(asp).then((g) => { if (!cancelled) setAspectGlow(g || false); });
+    return () => { cancelled = true; };
+  }, [asp, glowWanted]);
+  const useGlow  = glowWanted && !!aspectGlow;
+  const artUrl   = useGlow ? aspectGlow.dataUrl : aspectAsset?.dataUrl;
+  const artImg   = useGlow ? aspectGlow.img     : aspectAsset?.img;
+  const artW     = aspectRenderW * (useGlow ? aspectGlow.growW : 1);
+  const artH     = aspectRenderH * (useGlow ? aspectGlow.growH : 1);
   // Per-aspect nudge inside the disc (see ASPECT_DISC_OFFSET_FRAC).
   const _aspOff      = ASPECT_DISC_OFFSET_FRAC[asp] || {};
   const aspectXOffset = (_aspOff.x || 0) * discSize;
@@ -701,10 +774,10 @@ const ClasspectGlyph = React.forwardRef(({
     }
 
     // 2. Aspect symbol.
-    if (aspectAsset.img && aspectAsset.img.complete) {
-      const aw = cs(aspectRenderW);
-      const ah = cs(aspectRenderH);
-      ctx.drawImage(aspectAsset.img, cs(discCxPx + aspectXOffset) - aw / 2, cs(discCyPx + aspectYOffset) - ah / 2, aw, ah);
+    if (artImg && artImg.complete) {
+      const aw = cs(artW);
+      const ah = cs(artH);
+      ctx.drawImage(artImg, cs(discCxPx + aspectXOffset) - aw / 2, cs(discCyPx + aspectYOffset) - ah / 2, aw, ah);
     }
 
     // 3. Ring (mask + fill), tinted via scratch canvas + source-in. The
@@ -846,7 +919,7 @@ const ClasspectGlyph = React.forwardRef(({
     const ringX = PAD + rx, ringY = PAD + ry;
     const discR = cs(discSize / 2);
     const discX = PAD + cs(discCxPx), discY = PAD + cs(discCyPx);
-    const aw = cs(aspectRenderW), ah = cs(aspectRenderH);
+    const aw = cs(artW), ah = cs(artH);
     const asX = PAD + cs(discCxPx + aspectXOffset) - aw / 2;
     const asY = PAD + cs(discCyPx + aspectYOffset) - ah / 2;
 
@@ -908,7 +981,7 @@ const ClasspectGlyph = React.forwardRef(({
       out += ` stroke="${escAttr(glyphOutlineColor)}" stroke-width="${outlineThickness * scaleUp}"`;
     }
     out += `/>`;
-    out += `<image href="${escAttr(aspectAsset.dataUrl)}" x="${asX}" y="${asY}" `;
+    out += `<image href="${escAttr(artUrl)}" x="${asX}" y="${asY}" `;
     out += `width="${aw}" height="${ah}" preserveAspectRatio="xMidYMid meet"/>`;
     out += `<svg x="${ringX}" y="${ringY}" width="${ringDrawSize}" height="${ringDrawSize}" `;
     out += `viewBox="${rvbX} ${rvbY} ${rvbW} ${rvbH}" preserveAspectRatio="xMidYMid meet">`;
@@ -980,7 +1053,7 @@ const ClasspectGlyph = React.forwardRef(({
   React.useImperativeHandle(ref, () => ({
     composeStaticPng: (outputSize) => composeStaticPng(outputSize),
     composeStaticSvg: (outputSize) => composeStaticSvg(outputSize),
-    isReady:          () => Boolean(ringGeom && aspectAsset),
+    isReady:          () => Boolean(ringGeom && aspectAsset && (!glowWanted || aspectGlow !== null)),
   }));
 
   const substanceUid = React.useId();
@@ -1191,12 +1264,12 @@ const ClasspectGlyph = React.forwardRef(({
             />
           )}
           {aspectAsset && ringGeom && (
-            <img src={aspectAsset.dataUrl} alt=""
+            <img src={artUrl} alt=""
                  style={{
                    position: 'absolute',
-                   top:  `${discCyPx + aspectYOffset - aspectRenderH / 2}px`,
-                   left: `${discCxPx + aspectXOffset - aspectRenderW / 2}px`,
-                   width:  `${aspectRenderW}px`, height: `${aspectRenderH}px`,
+                   top:  `${discCyPx + aspectYOffset - artH / 2}px`,
+                   left: `${discCxPx + aspectXOffset - artW / 2}px`,
+                   width:  `${artW}px`, height: `${artH}px`,
                    pointerEvents: 'none',
                  }}/>
           )}
